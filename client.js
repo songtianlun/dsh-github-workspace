@@ -71,7 +71,7 @@ window.__ModuleLoader__.load({
       envLoggedOut: '未登录（终端运行 gh auth login 登录）',
       prefsCardTitle: '克隆偏好设置',
       cloneRootField: '统一克隆根目录',
-      cloneRootHelp: '仓库将自动归类到 <根目录>/<owner>/<repo>。支持以 ~ 开头或任意绝对路径。',
+      cloneRootHelp: '仓库将自动归类到 <根目录>/<owner>/<repo>，默认与 DSH 默认工作区同级。支持以 ~ 开头或任意绝对路径（若 macOS/Windows 对 Documents 开启了 iCloud/OneDrive 同步，建议改为 ~/github 等非同步目录）。',
       resolvedPathLabel: '当前实际路径：',
       protocolField: '克隆协议',
       protocolAuto: '自动（跟随 gh 配置，未登录时使用 HTTPS）',
@@ -149,7 +149,7 @@ window.__ModuleLoader__.load({
       envLoggedOut: 'Not signed in (run `gh auth login`)',
       prefsCardTitle: 'Clone preferences',
       cloneRootField: 'Unified clone root directory',
-      cloneRootHelp: 'Repositories are stored at <root>/<owner>/<repo>. Supports ~ or any absolute path.',
+      cloneRootHelp: 'Repositories are stored at <root>/<owner>/<repo>, alongside the DSH default workspace. Supports ~ or any absolute path (if Documents is synced via iCloud/OneDrive, consider a non-synced path like ~/github).',
       resolvedPathLabel: 'Resolved path: ',
       protocolField: 'Clone protocol',
       protocolAuto: 'Auto (follow gh protocol; HTTPS if signed out)',
@@ -903,7 +903,7 @@ window.__ModuleLoader__.load({
     function SettingsSection({ rpcCall, t }) {
       const [status, setStatus] = useState(null)
       const [loading, setLoading] = useState(true)
-      const [cloneRoot, setCloneRoot] = useState('~/github')
+      const [cloneRoot, setCloneRoot] = useState('~/Documents/deepseek-harness/github')
       const [protocol, setProtocol] = useState('auto')
       const [defaultShallow, setDefaultShallow] = useState(false)
       const [saving, setSaving] = useState(false)
@@ -917,7 +917,7 @@ window.__ModuleLoader__.load({
         setLoading(false)
         if (res.ok) {
           setStatus(res.value)
-          setCloneRoot(res.value.settings?.cloneRoot || '~/github')
+          setCloneRoot(res.value.settings?.cloneRoot || '~/Documents/deepseek-harness/github')
           setProtocol(res.value.settings?.protocol || 'auto')
           setDefaultShallow(Boolean(res.value.settings?.defaultShallow))
         } else {

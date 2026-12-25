@@ -165,7 +165,7 @@ export function createHostController(ctx, { settingsStore = createSettingsStore(
   function renderListText(value) {
     const repos = Array.isArray(value?.repos) ? value.repos : []
     if (repos.length === 0) return 'No matching GitHub repositories found.'
-    const lines = [`Found ${repos.length} GitHub repositories (clone root: ${value.cloneRoot || '~/github'}):`]
+    const lines = [`Found ${repos.length} GitHub repositories (clone root: ${value.cloneRoot || '~/Documents/deepseek-harness/github'}):`]
     for (const r of repos) {
       const flags = [
         r.private ? 'private' : 'public',

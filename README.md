@@ -8,7 +8,7 @@ A zero-dependency [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepse
 
 - **Native Workspace Header Action**: Integrates into the official `sidebar.workspaces.header.action` slot right beside **Add workspace**, using the official `addWorkspace(path)` flow and native `Modal` / `--dsw-*` tokens (light & dark themes).
 - **Zero Plaintext Tokens & Owner-Only RPC**: Reuses your local `gh` CLI authentication (`gh auth login`) for personal/organization/private repositories without storing or reading GitHub tokens. When `gh` is not signed in, public GitHub search and direct HTTPS/SSH URL cloning still work. All client–host calls go through DSH's owner-only Typert RPC (`/github-workspace`)—no unauthenticated HTTP routes are exposed.
-- **Unified Local Clone Root**: Clones repositories into `<cloneRoot>/<owner>/<repo>` (defaults to `~/github`, configurable under **Settings → GitHub Workspace**). Existing local clones are detected automatically, badged as **Cloned** / **Workspace**, and opened immediately without re-cloning.
+- **Unified Local Clone Root**: Clones repositories into `<cloneRoot>/<owner>/<repo>` (defaults to `~/Documents/deepseek-harness/github`, alongside DSH's `default-workspace`, configurable under **Settings → GitHub Workspace**). Existing local clones are detected automatically, badged as **Cloned** / **Workspace**, and opened immediately without re-cloning.
 - **Branch Selection, Shallow Clone & Live Progress**: Loads remote branches for the selected repository (including `/tree/<branch>` links), supports `--depth 1` shallow clones, streams real-time `git clone --progress` status with cancellation (cleaning up partial directories), and protects against dirty worktrees or non-git occupied paths.
 - **Agent Tools**:
   - `github_workspace_list`: Lists your GitHub repositories or searches public GitHub repositories, annotated with local clone and DSH workspace status.
@@ -16,17 +16,16 @@ A zero-dependency [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepse
 
 ## Installation
 
-Install from GitHub (or npm once published):
+Install from npm:
+
+```bash
+dsh plugin --profile web add dsh-github-workspace
+```
+
+Or install directly from GitHub:
 
 ```bash
 dsh plugin --profile web add github:songtianlun/dsh-github-workspace
-```
-
-Or build a local tarball and install:
-
-```bash
-npm pack
-dsh plugin --profile web add ./dsh-github-workspace-0.1.0.tgz
 ```
 
 Restart DSH Web (or reload plugins) after installing.
@@ -40,7 +39,7 @@ Restart DSH Web (or reload plugins) after installing.
 
 Open **Settings → GitHub Workspace** to view local `git` / `gh` status and configure:
 
-- **Unified clone root directory** (default: `~/github`)
+- **Unified clone root directory** (default: `~/Documents/deepseek-harness/github`; if your `Documents` folder is synced via iCloud or OneDrive, consider changing it to a non-synced folder such as `~/github`)
 - **Clone protocol** (`auto` following `gh` protocol, `https`, or `ssh`)
 - **Shallow clone (`--depth 1`) by default**
 

@@ -119,8 +119,8 @@ test('settingsStore persists atomically and rejects relative paths', async () =>
     const filePath = path.join(tmp, 'settings.json')
     const store = createSettingsStore({ filePath, homeDir: tmp })
     const initial = await store.read()
-    assert.equal(initial.cloneRoot, '~/github')
-    assert.equal(initial.resolvedCloneRoot, path.resolve(tmp, 'github'))
+    assert.equal(initial.cloneRoot, '~/Documents/deepseek-harness/github')
+    assert.equal(initial.resolvedCloneRoot, path.resolve(tmp, 'Documents', 'deepseek-harness', 'github'))
 
     const updated = await store.write({ cloneRoot: '~/repos', defaultShallow: true, protocol: 'ssh' })
     assert.equal(updated.cloneRoot, '~/repos')
