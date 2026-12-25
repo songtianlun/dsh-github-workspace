@@ -120,9 +120,10 @@ test('settingsStore persists atomically and rejects relative paths', async () =>
     const store = createSettingsStore({ filePath, homeDir: tmp })
     const initial = await store.read()
     assert.equal(initial.cloneRoot, '~/Documents/deepseek-harness/github')
+    assert.equal(initial.openPrInSidebar, true)
     assert.equal(initial.resolvedCloneRoot, path.resolve(tmp, 'Documents', 'deepseek-harness', 'github'))
 
-    const updated = await store.write({ cloneRoot: '~/repos', defaultShallow: true, protocol: 'ssh' })
+    const updated = await store.write({ cloneRoot: '~/repos', defaultShallow: true, protocol: 'ssh', openPrInSidebar: false })
     assert.equal(updated.cloneRoot, '~/repos')
     assert.equal(updated.defaultShallow, true)
     assert.equal(updated.protocol, 'ssh')
@@ -132,6 +133,7 @@ test('settingsStore persists atomically and rejects relative paths', async () =>
     assert.equal(reloaded.cloneRoot, '~/repos')
     assert.equal(reloaded.defaultShallow, true)
     assert.equal(reloaded.protocol, 'ssh')
+    assert.equal(reloaded.openPrInSidebar, false)
 
     await assert.rejects(() => store.write({ cloneRoot: 'relative/path' }), GitHubWorkspaceError)
   } finally {
@@ -300,6 +302,7 @@ test('Host controller enforces owner-only RPC and agent open tool registers work
 test('client.js loads cleanly via __ModuleLoader__ and registers expected DSH slots', async () => {
   const clientSource = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   let loadedModule = null
+  let clickHandler = null
   const sandbox = {
     window: {
       __ModuleLoader__: {
@@ -311,7 +314,10 @@ test('client.js loads cleanly via __ModuleLoader__ and registers expected DSH sl
     document: {
       createElement: () => ({ setAttribute() {}, remove() {}, textContent: '' }),
       head: { append() {} },
+      addEventListener(type, fn, capture) { if (type === 'click' && capture) clickHandler = fn },
+      removeEventListener() {},
     },
+    console: { warn() {} },
   }
   vm.runInNewContext(clientSource, sandbox)
   assert.equal(loadedModule.id, 'dsh-github-workspace')
@@ -337,14 +343,26 @@ test('client.js loads cleanly via __ModuleLoader__ and registers expected DSH sl
   assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale', 'connection'])
 
   const registeredSlots = []
+  const opened = []
+  let forgeAvailable = true
+  let openFails = false
+  let settings = { openPrInSidebar: true }
   const fakeCtx = {
     effect(fn) { fn() },
+    inject(_names, fn) { fn(fakeCtx) },
+    sidebarRight: {
+      openResource(address) {
+        if (openFails) throw new Error('no session surface')
+        opened.push(address)
+      },
+    },
+    sidebarRightTabs: { get: kind => forgeAvailable && kind === 'forge-review' ? {} : undefined },
     locale: {
       register() { return () => {} },
       bind: () => (k) => k,
     },
     connection: {
-      rpc: { call: async () => ({ ok: true, value: {} }) },
+      rpc: { call: async () => ({ ok: true, value: settings }) },
     },
     slots: {
       inject(_name, fn) { fn() },
@@ -360,4 +378,40 @@ test('client.js loads cleanly via __ModuleLoader__ and registers expected DSH sl
     'settings.section:github-workspace',
     'settings.section.icon:github-workspace',
   ])
+
+  const click = (href, { inChat = true, ...init } = {}) => {
+    const state = { prevented: false, stopped: false }
+    const anchor = { href, closest: sel => sel === 'a[href]' ? anchor : inChat ? {} : null }
+    clickHandler({
+      button: 0, target: anchor, ...init,
+      preventDefault() { state.prevented = true },
+      stopPropagation() { state.stopped = true },
+    })
+    return state.prevented && state.stopped
+  }
+  const pr = 'https://github.com/o/r.js/pull/12'
+  const address = `dsh-resource://forge-review/${encodeURIComponent(pr)}`
+
+  for (const href of [pr, `${pr}/`, `${pr}/files`, `${pr}/files?w=1#diff-1`, `${pr}#issuecomment-1`, 'https://www.github.com/o/r.js/pull/12']) {
+    assert.equal(click(href), true, href)
+    assert.equal(opened.pop(), address, href)
+  }
+  for (const href of [
+    'https://github.com/o/r/issues/12', 'https://github.com/o/r/pulls', 'https://github.com/o/r/pull/new/dev',
+    `${pr}/commits/abc123`, 'https://github.com.evil.test/o/r/pull/12', 'https://evil.test/?u=https://github.com/o/r/pull/12',
+  ]) assert.equal(click(href), false, href)
+  for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { inChat: false }, { defaultPrevented: true }]) {
+    assert.equal(click(pr, init), false, JSON.stringify(init))
+  }
+  forgeAvailable = false
+  assert.equal(click(pr), false)
+  forgeAvailable = true
+  openFails = true
+  assert.equal(click(pr), false)
+  openFails = false
+  settings = { openPrInSidebar: false }
+  plugin.apply(fakeCtx)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(click(pr), false)
+  assert.deepEqual(opened, [])
 })
