@@ -95,6 +95,7 @@ export function createHostController(ctx, { settingsStore = createSettingsStore(
             cloneRoot: input.cloneRoot,
             defaultShallow: input.defaultShallow,
             protocol: input.protocol,
+            openPrInSidebar: input.openPrInSidebar,
           })
           return { ok: true, value: next }
         }

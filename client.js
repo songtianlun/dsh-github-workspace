@@ -11,6 +11,39 @@ window.__ModuleLoader__.load({
     const CHANNEL = '/github-workspace'
     const PANEL_ID = 'github-workspace'
 
+    // Right-sidebar tab type registered by DSH's Forge bundle (see its review-address.ts).
+    const FORGE_REVIEW_KIND = 'forge-review'
+    const FORGE_REVIEW_PREFIX = 'dsh-resource://forge-review/'
+
+    /** Reduce a github.com pull request link (or its Files/Commits/Checks page) to the PR's own URL, else null. */
+    function pullRequestUrl(href) {
+      const match = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/([1-9]\d*)(?:\/(?:files|changes|commits|checks))?\/?(?:[?#].*)?$/i.exec(href || '')
+      return match ? `https://github.com/${match[1]}/${match[2]}/pull/${match[3]}` : null
+    }
+
+    /**
+     * Open plain clicks on chat PR links in Forge's review tab. The event is only consumed once the
+     * tab has opened, so every other case keeps DSH's own link behavior.
+     */
+    function createPullRequestClickHandler({ isEnabled, sidebarRight, sidebarRightTabs }) {
+      return (event) => {
+        if (event.defaultPrevented || event.button !== 0) return
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        const anchor = event.target?.closest?.('a[href]')
+        if (!anchor?.closest('[data-chat-flow]')) return
+        const url = pullRequestUrl(anchor.href)
+        if (!url || !isEnabled() || sidebarRightTabs.get(FORGE_REVIEW_KIND) === undefined) return
+        try {
+          sidebarRight.openResource(`${FORGE_REVIEW_PREFIX}${encodeURIComponent(url)}`)
+        } catch (error) {
+          console.warn('[dsh-github-workspace] could not open the pull request in the sidebar', error)
+          return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+
     const zh = {
       locale: 'zh-CN',
       panel: 'GitHub 工作区',
@@ -81,6 +114,8 @@ window.__ModuleLoader__.load({
       defaultShallowHelp: '开启后在仓库选择弹窗中默认勾选浅克隆，可显著加快大仓库首次拉取速度。',
       saveSettings: '保存设置',
       savingSettings: '保存中…',
+      openPrInSidebarField: '在右侧栏打开聊天中的 PR 链接',
+      openPrInSidebarHelp: '需启用 DSH 的 Forge 套件。按住 Ctrl / Cmd 点击或用中键点击仍会打开 GitHub 网页。',
       settingsSaved: '设置已保存',
       toolsCardTitle: '模型工具（Agent Tools）',
       toolsCardDesc: '启用本插件后，对话中的模型可直接调用以下工具来检索并打开 GitHub 工作区：',
@@ -159,6 +194,8 @@ window.__ModuleLoader__.load({
       defaultShallowHelp: 'Pre-checks shallow clone in the repository picker for faster first-time clones.',
       saveSettings: 'Save settings',
       savingSettings: 'Saving…',
+      openPrInSidebarField: 'Open pull request links from chat in the right sidebar',
+      openPrInSidebarHelp: 'Requires the DSH Forge bundle. Ctrl / Cmd-click or middle-click still opens the GitHub page.',
       settingsSaved: 'Settings saved',
       toolsCardTitle: 'Agent tools',
       toolsCardDesc: 'Models in conversations can call these tools to discover and register GitHub workspaces:',
@@ -906,6 +943,7 @@ window.__ModuleLoader__.load({
       const [cloneRoot, setCloneRoot] = useState('~/Documents/deepseek-harness/github')
       const [protocol, setProtocol] = useState('auto')
       const [defaultShallow, setDefaultShallow] = useState(false)
+      const [openPrInSidebar, setOpenPrInSidebar] = useState(true)
       const [saving, setSaving] = useState(false)
       const [saved, setSaved] = useState(false)
       const [error, setError] = useState(null)
@@ -920,6 +958,7 @@ window.__ModuleLoader__.load({
           setCloneRoot(res.value.settings?.cloneRoot || '~/Documents/deepseek-harness/github')
           setProtocol(res.value.settings?.protocol || 'auto')
           setDefaultShallow(Boolean(res.value.settings?.defaultShallow))
+          setOpenPrInSidebar(res.value.settings?.openPrInSidebar !== false)
         } else {
           setError(res.error?.message || t('errFallback'))
         }
@@ -938,6 +977,7 @@ window.__ModuleLoader__.load({
           cloneRoot: cloneRoot.trim(),
           protocol,
           defaultShallow,
+          openPrInSidebar,
         })
         setSaving(false)
         if (res.ok) {
@@ -947,7 +987,7 @@ window.__ModuleLoader__.load({
         } else {
           setError(res.error?.message || t('errFallback'))
         }
-      }, [rpcCall, cloneRoot, protocol, defaultShallow, t])
+      }, [rpcCall, cloneRoot, protocol, defaultShallow, openPrInSidebar, t])
 
       return h('section', { className: 'dgw-settings', 'aria-label': t('settingsTitle') },
         h('header', { className: 'dgw-sHead' },
@@ -1041,6 +1081,18 @@ window.__ModuleLoader__.load({
             h('span', null, t('defaultShallowField')),
           ),
           h('div', { className: 'dgw-sHelp' }, t('defaultShallowHelp')),
+          h('label', { className: 'dgw-checkRow' },
+            h('input', {
+              type: 'checkbox',
+              checked: openPrInSidebar,
+              onChange: (e) => {
+                setOpenPrInSidebar(e.target.checked)
+                setSaved(false)
+              },
+            }),
+            h('span', null, t('openPrInSidebarField')),
+          ),
+          h('div', { className: 'dgw-sHelp' }, t('openPrInSidebarHelp')),
           error ? h('div', { className: 'dgw-alert', role: 'alert' }, error) : null,
           h('div', { className: 'dgw-sRow' },
             h('span', { className: 'dgw-sSaved' }, saved ? t('settingsSaved') : ''),
@@ -1080,9 +1132,14 @@ window.__ModuleLoader__.load({
           return () => style.remove()
         }, 'github-workspace: styles')
 
+        let openPrInSidebar = true
         const rpcCall = async (method, payload, signal) => {
           try {
-            return await ctx.connection.rpc.call(CHANNEL, method, payload, signal)
+            const res = await ctx.connection.rpc.call(CHANNEL, method, payload, signal)
+            if (res.ok && (method === 'getSettings' || method === 'updateSettings')) {
+              openPrInSidebar = res.value?.openPrInSidebar !== false
+            }
+            return res
           } catch {
             return {
               ok: false,
@@ -1093,6 +1150,21 @@ window.__ModuleLoader__.load({
             }
           }
         }
+
+        // Optional services: the rest of the plugin works without the right sidebar.
+        ctx.inject(['sidebarRight', 'sidebarRightTabs'], (scope) => {
+          void rpcCall('getSettings', {})
+          scope.effect(() => {
+            const onClick = createPullRequestClickHandler({
+              isEnabled: () => openPrInSidebar,
+              sidebarRight: scope.sidebarRight,
+              sidebarRightTabs: scope.sidebarRightTabs,
+            })
+            // Capture phase: run before the chat link's own React handler opens a browser tab.
+            document.addEventListener('click', onClick, true)
+            return () => document.removeEventListener('click', onClick, true)
+          }, 'github-workspace: pull request links')
+        })
 
         ctx.slots.inject('sidebar.workspaces.header.action', () => ctx.slots.register({
           name: 'sidebar.workspaces.header.action',
